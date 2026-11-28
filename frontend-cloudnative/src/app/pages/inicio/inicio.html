@@ -1,0 +1,83 @@
+<div class="encabezado">
+  <div>
+    <h1>Hola, {{ primerNombre() }}</h1>
+    <p>Este es el resumen de tu cuenta y del estado del servicio.</p>
+  </div>
+  <a class="btn btn-primario" routerLink="/catalogo">Arrendar un servidor</a>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-etiqueta">Planes disponibles</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : (planesDisponibles() ?? '—') }}</strong>
+    <span class="stat-pie">de {{ planes()?.length ?? '—' }} en el catálogo</span>
+  </div>
+  <div class="stat">
+    <span class="stat-etiqueta">Mis pedidos</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : (misPedidos()?.length ?? '—') }}</strong>
+    <span class="stat-pie">{{ pedidos()?.length ?? '—' }} en total en el sistema</span>
+  </div>
+  <div class="stat">
+    <span class="stat-etiqueta">Tickets abiertos</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : (ticketsAbiertos() ?? '—') }}</strong>
+    <span class="stat-pie">en soporte</span>
+  </div>
+  <div class="stat">
+    <span class="stat-etiqueta">Notificaciones</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : (notificaciones()?.length ?? '—') }}</strong>
+    <span class="stat-pie">de tus pedidos</span>
+  </div>
+</div>
+
+<div class="grilla-2">
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Mis últimos pedidos</h2>
+      <a routerLink="/pedidos" class="enlace">Ver todos</a>
+    </div>
+    @if (cargando()) {
+      <p class="vacio">Cargando…</p>
+    } @else if (pedidos() === null) {
+      <p class="vacio">No se pudo consultar Pedidos.</p>
+    } @else if (ultimosPedidos().length === 0) {
+      <p class="vacio">Todavía no tienes pedidos.</p>
+    } @else {
+      <ul class="lista">
+        @for (p of ultimosPedidos(); track p.id) {
+          <li>
+            <div>
+              <strong>#{{ p.id }} · {{ p.producto }}</strong>
+              <small>{{ p.cantidad }} servidor(es) · {{ fecha(p.fechaCreacion) }}</small>
+            </div>
+            <span class="badge">{{ p.estado }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Notificaciones</h2>
+      <span class="etiqueta-tec">RabbitMQ</span>
+    </div>
+    @if (cargando()) {
+      <p class="vacio">Cargando…</p>
+    } @else if (notificaciones() === null) {
+      <p class="vacio">No se pudo consultar Soporte.</p>
+    } @else if (notificaciones()!.length === 0) {
+      <p class="vacio">Sin notificaciones por ahora.</p>
+    } @else {
+      <ul class="lista">
+        @for (n of notificaciones()!.slice(0, 5); track n.id) {
+          <li>
+            <div>
+              <span>{{ n.mensaje }}</span>
+              <small>{{ fecha(n.fechaCreacion) }}</small>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>

@@ -1,0 +1,111 @@
+<div class="encabezado">
+  <div>
+    <h1>Analítica</h1>
+    <p>Datos armados en tiempo real a partir de los eventos de Kafka.</p>
+  </div>
+  <button class="btn btn-secundario" (click)="cargar()">Actualizar</button>
+</div>
+
+<div class="stats stats-3">
+  <div class="stat">
+    <span class="stat-etiqueta">Pedidos procesados</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : totalPedidos() }}</strong>
+    <span class="stat-pie">grupo soporte-analitica</span>
+  </div>
+  <div class="stat">
+    <span class="stat-etiqueta">Servidores vendidos</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : totalUnidades() }}</strong>
+    <span class="stat-pie">suma de unidades</span>
+  </div>
+  <div class="stat">
+    <span class="stat-etiqueta">Clientes</span>
+    <strong class="stat-valor">{{ cargando() ? '…' : (porCliente()?.length ?? '—') }}</strong>
+    <span class="stat-pie">con al menos un pedido</span>
+  </div>
+</div>
+
+<div class="grilla-2">
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Ventas por plan</h2>
+      <span class="etiqueta-tec">Kafka · pedidos.eventos</span>
+    </div>
+    @if (porPlan() === null && !cargando()) {
+      <p class="vacio">No se pudo consultar la analítica.</p>
+    } @else if (planesOrdenados().length === 0) {
+      <p class="vacio">{{ cargando() ? 'Cargando…' : 'Todavía no hay ventas.' }}</p>
+    } @else {
+      <div class="barras">
+        @for (p of planesOrdenados(); track p.producto) {
+          <div class="barra-fila">
+            <div class="barra-etiqueta">
+              <span>{{ p.producto }}</span>
+              <small>{{ p.unidadesVendidas }} uds · {{ p.totalPedidos }} pedidos</small>
+            </div>
+            <div class="barra barra-alta"><div class="barra-relleno" [style.width.%]="ancho(p.unidadesVendidas)"></div></div>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Mejores clientes</h2>
+      <span class="etiqueta-tec">Kafka · pedidos.eventos</span>
+    </div>
+    @if (!porCliente() || porCliente()!.length === 0) {
+      <p class="vacio">{{ cargando() ? 'Cargando…' : 'Sin datos.' }}</p>
+    } @else {
+      <ul class="lista">
+        @for (c of porCliente()!.slice(0, 6); track c.clienteEmail) {
+          <li>
+            <div>
+              <strong>{{ c.clienteEmail }}</strong>
+              <small>Último: {{ c.ultimoProducto }} · {{ fecha(c.ultimoPedido) }}</small>
+            </div>
+            <span class="badge">{{ c.unidadesCompradas }} uds</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-cabecera">
+    <h2>Copia del catálogo en Pedidos</h2>
+    <span class="etiqueta-tec">Kafka · catalogo.planes (compactado)</span>
+  </div>
+  <p class="nota nota-arriba">
+    Pedidos arma esta copia leyendo el tópico <code>catalogo.planes</code> y la usa para rechazar con 409 los pedidos sin stock,
+    sin tener que llamar a Catálogo.
+  </p>
+  @if (!catalogoLocal() || catalogoLocal()!.length === 0) {
+    <p class="vacio">{{ cargando() ? 'Cargando…' : 'Sin datos.' }}</p>
+  } @else {
+    <div class="tabla-contenedor">
+      <table class="tabla">
+        <thead>
+          <tr><th>ID</th><th>Plan</th><th>Tipo</th><th>Stock</th><th>Disponible</th><th>Actualizado</th></tr>
+        </thead>
+        <tbody>
+          @for (p of catalogoLocal(); track p.planId) {
+            <tr>
+              <td>{{ p.planId }}</td>
+              <td>{{ p.nombre }}</td>
+              <td>{{ p.tipoServidor }}</td>
+              <td>{{ p.stock }}</td>
+              <td>
+                <span class="badge" [class.badge-verde]="p.disponible" [class.badge-rojo]="!p.disponible">
+                  {{ p.disponible ? 'Sí' : 'No' }}
+                </span>
+              </td>
+              <td>{{ fecha(p.fechaActualizacion) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

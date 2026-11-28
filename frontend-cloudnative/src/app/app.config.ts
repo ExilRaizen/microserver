@@ -1,5 +1,5 @@
 import { ApplicationConfig, importProvidersFrom, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import {
   MsalModule,
@@ -29,7 +29,7 @@ function msalInstanceFactory(): PublicClientApplication {
         loggerCallback: (level, message) => {
           console.log(message);
         },
-        logLevel: LogLevel.Verbose,
+        logLevel: environment.production ? LogLevel.Warning : LogLevel.Info,
         piiLoggingEnabled: false
       }
     }
@@ -38,14 +38,16 @@ function msalInstanceFactory(): PublicClientApplication {
 
 function msalGuardConfigFactory(): MsalGuardConfiguration {
   return {
-    interactionType: InteractionType.Redirect
+    interactionType: InteractionType.Redirect,
+    authRequest: { scopes: [environment.apiConfig.pedidosScope] }
   };
 }
 
 function msalInterceptorConfigFactory(): MsalInterceptorConfiguration {
   const { pedidosApiUrl, catalogoApiUrl, soporteApiUrl, pedidosScope, catalogoScope, soporteScope } = environment.apiConfig;
 
-  // Cada microservicio tiene su propia URL; MSAL adjunta el token con el scope que corresponde
+  // MSAL adjunta el token con el scope que corresponde a cada microservicio.
+  // Va la ruta exacta y también con /* porque el comodín no cubre la ruta sin segmento extra.
   const protectedResourceMap = new Map<string, Array<string>>();
   protectedResourceMap.set(`${pedidosApiUrl}/api/pedidos`, [pedidosScope]);
   protectedResourceMap.set(`${pedidosApiUrl}/api/pedidos/*`, [pedidosScope]);
@@ -53,6 +55,10 @@ function msalInterceptorConfigFactory(): MsalInterceptorConfiguration {
   protectedResourceMap.set(`${catalogoApiUrl}/api/catalogo/*`, [catalogoScope]);
   protectedResourceMap.set(`${soporteApiUrl}/api/soporte`, [soporteScope]);
   protectedResourceMap.set(`${soporteApiUrl}/api/soporte/*`, [soporteScope]);
+  // Analítica y administración de Kafka y RabbitMQ (también en Soporte)
+  protectedResourceMap.set(`${soporteApiUrl}/api/analitica/*`, [soporteScope]);
+  protectedResourceMap.set(`${soporteApiUrl}/api/kafka/*`, [soporteScope]);
+  protectedResourceMap.set(`${soporteApiUrl}/api/rabbitmq/*`, [soporteScope]);
 
   return {
     interactionType: InteractionType.Redirect,
@@ -63,7 +69,7 @@ function msalInterceptorConfigFactory(): MsalInterceptorConfiguration {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
+    provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptorsFromDi()),
     importProvidersFrom(MsalModule),
     { provide: MSAL_INSTANCE, useFactory: msalInstanceFactory },

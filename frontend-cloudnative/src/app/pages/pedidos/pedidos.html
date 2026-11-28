@@ -1,0 +1,104 @@
+<div class="encabezado">
+  <div>
+    <h1>Pedidos</h1>
+    <p>Arrienda un plan y revisa el estado de tus pedidos.</p>
+  </div>
+</div>
+
+<div class="grilla-2">
+  <section class="card">
+    <h2>Nuevo pedido</h2>
+    <form (ngSubmit)="crear()" #f="ngForm">
+      <label class="campo">
+        <span>Plan</span>
+        <select name="producto" [(ngModel)]="producto" (ngModelChange)="seleccionar($event)" required>
+          <option value="" disabled>Selecciona un plan</option>
+          @for (p of planes(); track p.id) {
+            <option [value]="p.nombre">
+              {{ p.nombre }} · {{ precio(p.precio) }}{{ !p.disponible || p.stock === 0 ? ' (sin stock)' : '' }}
+            </option>
+          }
+        </select>
+      </label>
+
+      @if (planSeleccionado(); as p) {
+        <div class="resumen-plan">
+          <span class="badge badge-tipo">{{ p.tipoServidor }}</span>
+          <span>{{ p.ram }} GB RAM · {{ p.slots }} slots</span>
+          <span class="resumen-stock" [class.texto-rojo]="p.stock === 0">Stock: {{ p.stock }}</span>
+        </div>
+      }
+
+      <label class="campo">
+        <span>Cantidad de servidores</span>
+        <input type="number" name="cantidad" [(ngModel)]="cantidad" min="1" max="10" required />
+      </label>
+
+      <button type="submit" class="btn btn-primario btn-bloque" [disabled]="f.invalid || enviando()">
+        {{ enviando() ? 'Enviando…' : 'Crear pedido' }}
+      </button>
+    </form>
+
+    @if (resultado(); as r) {
+      <div class="alerta" [class.alerta-ok]="r.tipo === 'ok'" [class.alerta-error]="r.tipo === 'error'">
+        {{ r.texto }}
+      </div>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Notificaciones</h2>
+      <span class="etiqueta-tec">RabbitMQ · pedidos.creados.queue</span>
+    </div>
+    @if (notificaciones().length === 0) {
+      <p class="vacio">Cuando hagas un pedido, Soporte te deja aquí la confirmación.</p>
+    } @else {
+      <ul class="lista lista-scroll">
+        @for (n of notificaciones(); track n.id) {
+          <li>
+            <div>
+              <span>{{ n.mensaje }}</span>
+              <small>{{ fecha(n.fechaCreacion) }}</small>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-cabecera">
+    <h2>{{ soloMios() ? 'Mis pedidos' : 'Todos los pedidos' }}</h2>
+    <label class="switch">
+      <input type="checkbox" [checked]="soloMios()" (change)="soloMios.set(!soloMios())" />
+      <span>Solo míos</span>
+    </label>
+  </div>
+  @if (cargando()) {
+    <p class="vacio">Cargando…</p>
+  } @else if (pedidosVisibles().length === 0) {
+    <p class="vacio">No hay pedidos para mostrar.</p>
+  } @else {
+    <div class="tabla-contenedor">
+      <table class="tabla">
+        <thead>
+          <tr><th>#</th><th>Plan</th><th>Cantidad</th><th>Cliente</th><th>Estado</th><th>Fecha</th></tr>
+        </thead>
+        <tbody>
+          @for (p of pedidosVisibles(); track p.id) {
+            <tr>
+              <td>{{ p.id }}</td>
+              <td>{{ p.producto }}</td>
+              <td>{{ p.cantidad }}</td>
+              <td>{{ p.clienteEmail }}</td>
+              <td><span class="badge">{{ p.estado }}</span></td>
+              <td>{{ fecha(p.fechaCreacion) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

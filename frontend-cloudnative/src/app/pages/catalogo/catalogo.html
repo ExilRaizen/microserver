@@ -1,0 +1,108 @@
+<div class="encabezado">
+  <div>
+    <h1>Catálogo</h1>
+    <p>Planes de hosting disponibles para arrendar.</p>
+  </div>
+  <div class="acciones">
+    <label class="switch">
+      <input type="checkbox" [checked]="administrar()" (change)="administrar.set(!administrar())" />
+      <span>Modo administrador</span>
+    </label>
+    @if (administrar()) {
+      <button class="btn btn-primario" (click)="nuevo()">Nuevo plan</button>
+    }
+  </div>
+</div>
+
+@if (formularioAbierto()) {
+  <section class="card formulario-plan">
+    <h2>{{ editandoId() === null ? 'Nuevo plan' : 'Editar plan #' + editandoId() }}</h2>
+    <form (ngSubmit)="guardar()" #f="ngForm">
+      <div class="campos">
+        <label class="campo campo-ancho">
+          <span>Nombre</span>
+          <input name="nombre" [(ngModel)]="form.nombre" required placeholder="Plan Minecraft 8GB" />
+        </label>
+        <label class="campo">
+          <span>Tipo de servidor</span>
+          <select name="tipoServidor" [(ngModel)]="form.tipoServidor">
+            @for (t of tipos; track t) {
+              <option [value]="t">{{ t }}</option>
+            }
+          </select>
+        </label>
+        <label class="campo">
+          <span>RAM (GB)</span>
+          <input type="number" name="ram" [(ngModel)]="form.ram" min="1" required />
+        </label>
+        <label class="campo">
+          <span>Slots</span>
+          <input type="number" name="slots" [(ngModel)]="form.slots" min="1" required />
+        </label>
+        <label class="campo">
+          <span>Precio mensual (CLP)</span>
+          <input type="number" name="precio" [(ngModel)]="form.precio" min="0" required />
+        </label>
+        <label class="campo">
+          <span>Stock</span>
+          <input type="number" name="stock" [(ngModel)]="form.stock" min="0" required />
+        </label>
+        <label class="check">
+          <input type="checkbox" name="disponible" [(ngModel)]="form.disponible" />
+          <span>Disponible para pedidos</span>
+        </label>
+      </div>
+      <div class="form-acciones">
+        <button type="button" class="btn btn-secundario" (click)="cancelar()">Cancelar</button>
+        <button type="submit" class="btn btn-primario" [disabled]="f.invalid || guardando()">
+          {{ guardando() ? 'Guardando…' : 'Guardar' }}
+        </button>
+      </div>
+    </form>
+  </section>
+}
+
+@if (cargando()) {
+  <p class="vacio">Cargando catálogo…</p>
+} @else if (error()) {
+  <div class="alerta alerta-error">{{ error() }}</div>
+} @else if (planes().length === 0) {
+  <p class="vacio">No hay planes en el catálogo.</p>
+} @else {
+  <div class="grilla-planes">
+    @for (plan of planes(); track plan.id) {
+      <article class="plan" [class.plan-agotado]="!plan.disponible || plan.stock === 0">
+        <div class="plan-cabecera">
+          <span class="badge badge-tipo">{{ plan.tipoServidor }}</span>
+          @if (!plan.disponible || plan.stock === 0) {
+            <span class="badge badge-rojo">Sin stock</span>
+          }
+        </div>
+        <h3>{{ plan.nombre }}</h3>
+        <p class="plan-precio">{{ precio(plan.precio) }} <small>/ mes</small></p>
+        <ul class="plan-specs">
+          <li><strong>{{ plan.ram }} GB</strong> de RAM</li>
+          <li><strong>{{ plan.slots }}</strong> slots</li>
+        </ul>
+        <div class="stock">
+          <div class="stock-texto">
+            <span>Stock</span>
+            <strong>{{ plan.stock }}</strong>
+          </div>
+          <div class="barra"><div class="barra-relleno" [style.width.%]="porcentajeStock(plan)"></div></div>
+        </div>
+        <div class="plan-acciones">
+          <button class="btn btn-primario btn-bloque" [disabled]="!plan.disponible || plan.stock === 0" (click)="pedir(plan)">
+            Pedir
+          </button>
+          @if (administrar()) {
+            <div class="plan-admin">
+              <button class="btn btn-secundario" (click)="editar(plan)">Editar</button>
+              <button class="btn btn-peligro" (click)="eliminar(plan)">Eliminar</button>
+            </div>
+          }
+        </div>
+      </article>
+    }
+  </div>
+}
