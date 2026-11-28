@@ -27,6 +27,9 @@ public class Ticket {
     @Column(nullable = false)
     private String estado;
 
+    // La asigna el consumidor de "tickets.queue" de forma asíncrona; mientras tanto queda vacía
+    private String prioridad;
+
     @Column(nullable = false)
     private LocalDateTime fechaCreacion;
 
@@ -75,6 +78,14 @@ public class Ticket {
 
     public void setEstado(String estado) {
         this.estado = estado;
+    }
+
+    public String getPrioridad() {
+        return prioridad;
+    }
+
+    public void setPrioridad(String prioridad) {
+        this.prioridad = prioridad;
     }
 
     public LocalDateTime getFechaCreacion() {

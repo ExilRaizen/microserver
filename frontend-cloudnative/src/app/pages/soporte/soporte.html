@@ -1,0 +1,74 @@
+<div class="encabezado">
+  <div>
+    <h1>Soporte</h1>
+    <p>Cuéntanos qué pasa con tu servidor y te ayudamos.</p>
+  </div>
+</div>
+
+<div class="grilla-2 grilla-soporte">
+  <section class="card">
+    <h2>Nuevo ticket</h2>
+    <form (ngSubmit)="crear()" #f="ngForm">
+      <label class="campo">
+        <span>Asunto</span>
+        <input name="asunto" [(ngModel)]="asunto" required maxlength="120" placeholder="Mi servidor no responde" />
+      </label>
+      <label class="campo">
+        <span>Mensaje</span>
+        <textarea name="mensaje" [(ngModel)]="mensaje" required rows="5" maxlength="1500"
+                  placeholder="Describe el problema con el mayor detalle posible"></textarea>
+      </label>
+      <button type="submit" class="btn btn-primario btn-bloque" [disabled]="f.invalid || enviando()">
+        {{ enviando() ? 'Enviando…' : 'Enviar ticket' }}
+      </button>
+    </form>
+    <p class="nota">
+      La prioridad se asigna sola: el ticket viaja por el exchange topic
+      <code>microservers.topic</code> a la cola <code>tickets.queue</code>.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Tickets</h2>
+      <button class="btn btn-secundario btn-chico" (click)="cargar()">Actualizar</button>
+    </div>
+    @if (cargando()) {
+      <p class="vacio">Cargando…</p>
+    } @else if (tickets().length === 0) {
+      <p class="vacio">No hay tickets.</p>
+    } @else {
+      <ul class="lista lista-scroll lista-click">
+        @for (t of tickets(); track t.id) {
+          <li [class.seleccionado]="seleccionado()?.id === t.id" (click)="seleccionado.set(t)">
+            <div>
+              <strong>#{{ t.id }} · {{ t.asunto }}</strong>
+              <small>{{ t.clienteEmail }} · {{ fecha(t.fechaCreacion) }}</small>
+            </div>
+            <span class="badge {{ claseprioridad(t) }}">{{ etiquetaPrioridad(t) }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
+
+@if (seleccionado(); as t) {
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Ticket #{{ t.id }}</h2>
+      <button class="btn-icono" title="Cerrar" (click)="seleccionado.set(null)">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="detalle-ticket">
+      <p><strong>{{ t.asunto }}</strong></p>
+      <p class="detalle-meta">
+        {{ t.clienteEmail }} · {{ fecha(t.fechaCreacion) }} ·
+        <span class="badge">{{ t.estado }}</span>
+        <span class="badge {{ claseprioridad(t) }}">{{ etiquetaPrioridad(t) }}</span>
+      </p>
+      <p class="detalle-mensaje">{{ t.mensaje }}</p>
+    </div>
+  </section>
+}

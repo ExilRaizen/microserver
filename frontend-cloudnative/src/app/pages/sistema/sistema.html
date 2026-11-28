@@ -1,0 +1,117 @@
+<div class="encabezado">
+  <div>
+    <h1>Sistema</h1>
+    <p>Estado de la mensajería: colas de RabbitMQ, tópicos y grupos de Kafka.</p>
+  </div>
+  <button class="btn btn-secundario" (click)="cargar()" [disabled]="cargando()">
+    {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
+  </button>
+</div>
+
+<section class="card">
+  <div class="card-cabecera">
+    <h2>RabbitMQ · colas y DLQ</h2>
+    <span class="etiqueta-tec">Cluster de 2 nodos</span>
+  </div>
+  <div class="flujos">
+    @for (f of flujos; track f.cola) {
+      <div class="flujo">
+        <h3>{{ f.nombre }}</h3>
+        <p class="flujo-ruta">{{ f.exchange }} → <code>{{ f.routing }}</code></p>
+        <div class="flujo-colas">
+          <div class="cola">
+            <span class="cola-nombre">{{ f.cola }}</span>
+            @if (cola(f.cola); as c) {
+              <span class="cola-datos">{{ c.mensajes }} en espera · {{ c.consumidores }} consumidor(es)</span>
+            } @else {
+              <span class="cola-datos texto-gris">{{ cargando() ? '…' : 'sin datos' }}</span>
+            }
+          </div>
+          <div class="cola cola-dlq">
+            <span class="cola-nombre">{{ f.dlq }}</span>
+            @if (cola(f.dlq); as c) {
+              <span class="cola-datos">{{ c.mensajes }} en espera · {{ c.consumidores }} consumidor(es)</span>
+            } @else {
+              <span class="cola-datos texto-gris">{{ cargando() ? '…' : 'sin datos' }}</span>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>
+
+<div class="grilla-2">
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Kafka · tópicos</h2>
+      <span class="etiqueta-tec">3 brokers</span>
+    </div>
+    @if (!topics() || topics()!.length === 0) {
+      <p class="vacio">{{ cargando() ? 'Cargando…' : 'No se pudo consultar Kafka.' }}</p>
+    } @else {
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <thead><tr><th>Tópico</th><th>Particiones</th><th>Réplicas</th></tr></thead>
+          <tbody>
+            @for (t of topics(); track t.nombre) {
+              <tr><td><code>{{ t.nombre }}</code></td><td>{{ t.particiones }}</td><td>{{ t.replicas }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-cabecera">
+      <h2>Kafka · grupos de consumidores</h2>
+    </div>
+    @if (!grupos() || grupos()!.length === 0) {
+      <p class="vacio">{{ cargando() ? 'Cargando…' : 'No se pudo consultar Kafka.' }}</p>
+    } @else {
+      <ul class="lista">
+        @for (g of grupos(); track g.grupoId) {
+          <li>
+            <div>
+              <strong>{{ g.grupoId }}</strong>
+              <small>{{ g.miembros.length }} consumidor(es) · {{ g.estado }}</small>
+            </div>
+            <span class="badge" [class.badge-verde]="g.lagTotal === 0" [class.badge-amarillo]="g.lagTotal > 0">
+              lag {{ g.lagTotal }}
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-cabecera">
+    <h2>Auditoría del catálogo</h2>
+    <span class="etiqueta-tec">RabbitMQ · catalogo.cambios.queue</span>
+  </div>
+  @if (!auditoria() || auditoria()!.length === 0) {
+    <p class="vacio">{{ cargando() ? 'Cargando…' : 'Sin cambios registrados. Edita un plan en el catálogo para verlos aquí.' }}</p>
+  } @else {
+    <div class="tabla-contenedor">
+      <table class="tabla">
+        <thead><tr><th>Fecha</th><th>Acción</th><th>Plan</th><th>Usuario</th></tr></thead>
+        <tbody>
+          @for (a of auditoria(); track a.id) {
+            <tr>
+              <td>{{ fecha(a.fecha) }}</td>
+              <td>
+                <span class="badge" [class.badge-verde]="a.accion === 'creado'" [class.badge-amarillo]="a.accion === 'actualizado'"
+                      [class.badge-rojo]="a.accion === 'eliminado'">{{ a.accion }}</span>
+              </td>
+              <td>#{{ a.planId }} · {{ a.nombrePlan }}</td>
+              <td>{{ a.usuario }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
