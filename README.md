@@ -6,6 +6,8 @@ En la Evaluación Parcial 3 le integré RabbitMQ: cuando se crea un pedido, Pedi
 
 En la Evaluación Parcial 5 le agregué Kafka como complemento, sin tocar el flujo de RabbitMQ. Kafka se usa para el streaming de eventos: cada pedido queda en un historial que leen la analítica de Soporte y el control de stock de Catálogo, y Catálogo publica el estado de sus planes para que Pedidos tenga una copia local y rechace pedidos sin stock. Soporte también administra Kafka (tópicos, configuraciones y grupos de consumidores).
 
+Para el proyecto final (EFT) completé RabbitMQ con tres colas, cada una con su DLQ, usando un exchange direct y uno topic; rehice el frontend con vistas separadas por sección; agregué pruebas unitarias en los tres backends, y dejé el proyecto listo para desplegarse completo en AWS con Docker.
+
 ## Arquitectura
 
 ```
@@ -55,15 +57,24 @@ Toda la configuración está centralizada en una clase `RabbitMQConfig` en cada 
 | `pedidos.creados.queue` | Cola durable | Pedidos creados, pendientes de procesar |
 | `pedidos.dlx` | Direct exchange (DLX) | Recibe los mensajes rechazados |
 | `pedidos.creados.dlq` | Cola durable (DLQ) | Pedidos que no se pudieron procesar |
+| `microservers.topic` | Topic exchange | Enruta por patrón los eventos de tickets y de catálogo |
+| `tickets.queue` | Cola durable | Tickets nuevos, a los que Soporte les asigna prioridad (binding `soporte.ticket.*`) |
+| `catalogo.cambios.queue` | Cola durable | Cambios que un administrador hace en los planes (binding `catalogo.plan.*`) |
+| `microservers.dlx` | Direct exchange (DLX) | Recibe los rechazos de las dos colas anteriores |
+| `tickets.dlq` | Cola durable (DLQ) | Tickets que no se pudieron procesar |
+| `catalogo.cambios.dlq` | Cola durable (DLQ) | Cambios de catálogo que no se pudieron procesar |
 
 ```
 pedidos.exchange --(pedido.creado)--> pedidos.creados.queue
                                             │ NACK sin reencolar
                                             ▼
 pedidos.dlx --(pedido.fallido)--> pedidos.creados.dlq
+
+microservers.topic --(soporte.ticket.*)--> tickets.queue           --> microservers.dlx --(tickets.fallido)--> tickets.dlq
+microservers.topic --(catalogo.plan.*)--> catalogo.cambios.queue   --> microservers.dlx --(catalogo.fallido)--> catalogo.cambios.dlq
 ```
 
-El mensaje viaja como texto plano con el formato `pedidoId|clienteEmail|producto|cantidad`. Lo dejé así de simple para no depender de la configuración de los conversores JSON.
+Los mensajes viajan como texto plano: `pedidoId|clienteEmail|producto|cantidad` para los pedidos, `ticketId|clienteEmail|asunto` para los tickets y `planId|nombrePlan|usuario` para el catálogo, donde la acción (`creado`, `actualizado` o `eliminado`) va en la routing key. Lo dejé así de simple para no depender de la configuración de los conversores JSON.
 
 ### Flujo de un pedido
 
@@ -71,6 +82,22 @@ El mensaje viaja como texto plano con el formato `pedidoId|clienteEmail|producto
 2. Pedidos lo guarda en la base de datos y publica el evento `pedido.creado` (`PedidoEventPublisher`). Si RabbitMQ falla al publicar, el error queda en el log pero el pedido igual se guarda.
 3. Soporte lo recibe en `PedidoCreadoConsumer`, valida el mensaje y la regla de negocio (de 1 a 10 servidores por pedido), guarda una notificación para el cliente y confirma con ACK.
 4. Si el pedido no se pudo procesar, termina en la DLQ. Ahí lo toma `PedidoDlqConsumer`, que registra el error en los logs y crea un ticket automático para que soporte lo revise.
+
+### Flujo de un ticket
+
+1. El usuario crea un ticket desde el frontend (`POST /api/soporte`).
+2. Soporte lo guarda sin prioridad y lo publica en `microservers.topic` con la routing key `soporte.ticket.creado` (`TicketEventPublisher`).
+3. `TicketCreadoConsumer` lo recibe desde `tickets.queue` y le asigna una prioridad según palabras clave del asunto y el mensaje: ALTA si habla de un servidor caído o urgente, MEDIA si es de pagos o lentitud, y BAJA en el resto.
+4. Si el mensaje viene mal formado o el ticket no existe, termina en `tickets.dlq`.
+
+### Flujo de cambios en el catálogo
+
+1. Un administrador crea, edita o elimina un plan (`/api/catalogo`, scope `Catalogo.Manage`).
+2. Catálogo publica la acción en `microservers.topic` con la routing key `catalogo.plan.creado`, `catalogo.plan.actualizado` o `catalogo.plan.eliminado` (`CambioCatalogoPublisher`).
+3. `CambioCatalogoConsumer` lo recibe desde `catalogo.cambios.queue` y lo guarda en la auditoría, con el plan, la acción y el usuario. Se consulta en `GET /api/soporte/auditoria`.
+4. Si el mensaje no se puede procesar, termina en `catalogo.cambios.dlq`.
+
+Los mensajes de `tickets.dlq` y `catalogo.cambios.dlq` los toma `MensajeFallidoDlqConsumer`, que los registra en los logs y crea un ticket de sistema para revisarlos.
 
 ### ACK manual y manejo de errores
 
@@ -92,12 +119,15 @@ soporte_backend/
 ├── config/        RabbitMQConfig, RabbitListenerConfig (ACK manual), RabbitAdminConfig, SecurityConfig
 ├── messaging/
 │   ├── pedidos/   PedidoCreadoConsumer, PedidoCreadoMensaje
-│   └── dlq/       PedidoDlqConsumer
-├── service/       NotificacionService, TicketService, RabbitAdminService, ListenerMGService
+│   ├── tickets/   TicketEventPublisher, TicketCreadoConsumer, TicketCreadoMensaje
+│   ├── catalogo/  CambioCatalogoConsumer, CambioCatalogoMensaje
+│   ├── kafka/     Consumidores de Kafka (analítica y DLT)
+│   └── dlq/       PedidoDlqConsumer, MensajeFallidoDlqConsumer
+├── service/       NotificacionService, TicketService, AuditoriaService, RabbitAdminService, ListenerMGService
 ├── controller/    TicketController, RabbitAdminController, ListenerController
 ├── dto/           Requests y respuestas con validación
 ├── exception/     Excepciones y GlobalExceptionHandler
-├── model/         Ticket, Notificacion
+├── model/         Ticket, Notificacion, AuditoriaCatalogo
 └── repository/
 ```
 
@@ -276,6 +306,23 @@ powershell -ExecutionPolicy Bypass -File .\scripts\kafka-admin.ps1 leer pedidos.
 
 La analítica agrupa por nombre de producto, así que también cuenta productos especiales que no están en el catálogo.
 
+## Frontend
+
+El frontend es una aplicación Angular con un menú lateral y una vista por sección. Todas las rutas están protegidas con `MsalGuard`, y cada microservicio tiene su propio servicio en `src/app/core/`.
+
+| Vista | Qué muestra |
+|---|---|
+| Inicio | Resumen de la cuenta: planes disponibles, pedidos, tickets y notificaciones |
+| Catálogo | Planes con su stock. En modo administrador se crean, editan y eliminan |
+| Pedidos | Formulario para arrendar un plan, notificaciones de RabbitMQ y tabla de pedidos |
+| Soporte | Creación de tickets y listado con la prioridad que asigna RabbitMQ |
+| Analítica | Ventas por plan y por cliente, y la copia del catálogo que arma Pedidos con Kafka |
+| Sistema | Estado de las 6 colas de RabbitMQ, tópicos y grupos de Kafka con su lag, y la auditoría del catálogo |
+
+## Pruebas
+
+Cada backend tiene pruebas unitarias que no necesitan levantar infraestructura (`mvn test -Dtest=...`): lectura de los mensajes de RabbitMQ, regla de prioridad de los tickets, descuento de stock y la copia local del catálogo. El frontend tiene pruebas con Vitest (`ng test`). El test `contextLoads` de Pedidos sí necesita la base de datos arriba.
+
 ## Cómo levantarlo en local
 
 Necesitas Docker Desktop, Java 17 o superior, Maven y Node.js con Angular CLI.
@@ -324,11 +371,34 @@ Queda en `http://localhost:4200`. Las URL de cada microservicio están en `src/e
 
 Las rutas de lectura solo piden estar autenticado. Las de escritura piden además el scope del microservicio correspondiente.
 
-## Despliegue en AWS (EP1)
+## Despliegue en AWS
 
-En la evaluación anterior desplegué los 3 microservicios en una EC2 (t3.micro, AWS Academy), detrás de un API Gateway con JWT Authorizer validando contra Azure AD, y con RDS PostgreSQL como base de datos.
+En AWS todo corre en una sola EC2 con Docker: RabbitMQ, Kafka y los 3 microservicios. La base de datos es RDS PostgreSQL y el frontend se publica aparte, en S3 con CloudFront.
 
-Con 1 GB de RAM, correr las 3 JVM al mismo tiempo dejaba la memoria al límite, y eso generó errores 503 intermitentes desde API Gateway. Probé los microservicios directo en la instancia y respondían bien, así que el problema era de recursos del ambiente de laboratorio y no de la aplicación. Lo mitigué con un swap de 1 GB. Para un nuevo despliegue usaría una instancia más grande y límites de memoria por contenedor.
+```
+Navegador ──> CloudFront + S3 (frontend Angular)
+    │ JWT de Entra ID
+    ▼
+API Gateway (JWT Authorizer contra Entra ID)
+    ▼
+EC2 :80 nginx ──> pedidos-backend / catalogo-backend / soporte-backend
+                   RabbitMQ (2 nodos) · Kafka (3 Zookeeper + 3 brokers) · Kafka-UI
+    ▼
+RDS PostgreSQL
+```
+
+- `docker-compose.aws.yml` agrega los 3 microservicios y un nginx que reparte las rutas: `/api/pedidos` a Pedidos, `/api/catalogo` a Catálogo y el resto de `/api` a Soporte. Así API Gateway apunta a un solo puerto.
+- Cada microservicio tiene un `Dockerfile` que compila el jar con Maven y lo corre con Java 17, con la memoria limitada a 384 MB.
+- Los datos de RDS y la URL del frontend van en un archivo `.env` en la EC2, a partir de `.env.example`. El `.env` no se sube al repo.
+
+En la EC2, desde la raíz del repo:
+
+```bash
+cp .env.example .env      # y completar los valores
+docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d --build
+```
+
+En la EP1 había desplegado solo los microservicios en una t3.micro y, con 1 GB de RAM, las 3 JVM juntas generaban errores 503. Por eso ahora uso una instancia más grande (t3.large, 8 GB) y le puse un límite de memoria a cada microservicio.
 
 ## Mejoras pendientes
 
